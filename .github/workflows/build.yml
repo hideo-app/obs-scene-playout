@@ -1,0 +1,103 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  OBS_VERSION: "33.1.0"
+  OBS_SHA256: 1b2d33a68e3177683ea16e317952d6174628b396e4470c2ecbec28ba7bd87824
+  QT_DEPS_VERSION: "2025-07-11"
+  QT_DEPS_SHA256: 0e76bf0555dd5382838850b748d3dcfab44a1e1058441309ab54e1a65b156d0a
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  windows-x64:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: scene-playout
+
+      - name: Get the OBS Studio headers
+        uses: actions/checkout@v7
+        with:
+          repository: obsproject/obs-studio
+          ref: ${{ env.OBS_VERSION }}
+          path: obs-src
+          submodules: false
+          persist-credentials: false
+
+      - name: Get the OBS Studio libraries and Qt
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Get-Zip($url, $sha256, $file) {
+            curl.exe -fsSL --retry 3 -o $file $url
+            if ($LASTEXITCODE) { throw "Download failed: $url" }
+            $actual = (Get-FileHash $file -Algorithm SHA256).Hash
+            if ($actual -ne $sha256) { throw "Checksum mismatch for ${file}: $actual" }
+          }
+          Get-Zip "https://github.com/obsproject/obs-studio/releases/download/$env:OBS_VERSION/OBS-Studio-$env:OBS_VERSION-Windows-x64.zip" $env:OBS_SHA256 obs.zip
+          Get-Zip "https://github.com/obsproject/obs-deps/releases/download/$env:QT_DEPS_VERSION/windows-deps-qt6-$env:QT_DEPS_VERSION-x64.zip" $env:QT_DEPS_SHA256 qt6.zip
+          7z x obs.zip -oobs-bin "bin\64bit\obs.dll" "bin\64bit\obs-frontend-api.dll" -y
+          if ($LASTEXITCODE) { throw 'Cannot extract OBS Studio' }
+          7z x qt6.zip -oobs-deps-qt6 -y
+          if ($LASTEXITCODE) { throw 'Cannot extract Qt' }
+
+      - name: Configure
+        run: >
+          cmake -S scene-playout -B build -G "Visual Studio 18 2026" -A x64
+          "-DOBS_BIN_DIR=$($env:GITHUB_WORKSPACE.Replace('\', '/'))/obs-bin/bin/64bit"
+          "-DOBS_SRC_DIR=$($env:GITHUB_WORKSPACE.Replace('\', '/'))/obs-src"
+          "-DQT_DEPS_DIR=$($env:GITHUB_WORKSPACE.Replace('\', '/'))/obs-deps-qt6"
+
+      - name: Build
+        run: cmake --build build --config RelWithDebInfo --parallel
+
+      - name: Test
+        run: ctest -C RelWithDebInfo --test-dir build --output-on-failure
+
+      - name: Package
+        run: cmake --build build --config RelWithDebInfo --target package_zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: scene-playout-windows-x64
+          path: build/scene-playout-*-windows-x64.zip
+          if-no-files-found: error
+
+  # A v* tag creates a draft release: review it on GitHub, then publish it.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows-x64
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: scene-playout-windows-x64
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          zip="scene-playout-${GITHUB_REF_NAME#v}-windows-x64.zip"
+          test -f "$zip" || { echo "Tag $GITHUB_REF_NAME does not match the project version:"; ls; exit 1; }
+          sha256sum "$zip" > "$zip.sha256"
+          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" --draft --verify-tag \
+            --title "Scene Playout ${GITHUB_REF_NAME#v}" --generate-notes

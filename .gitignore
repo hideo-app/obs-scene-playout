@@ -1,0 +1,11 @@
+# CMake build trees
+build/
+build*/
+out/
+CMakeUserPresets.json
+
+# IDE / tools
+.vs/
+.vscode/
+.idea/
+*.user
