@@ -12,6 +12,13 @@ Requirements:
 - [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe),
   usually already present: OBS needs it too.
 
+Close OBS, run `scene-playout-<version>-windows-x64-installer.exe` from the
+Releases page, then start OBS. The installer is not signed: if SmartScreen
+stops it, choose *More info > Run anyway*. To uninstall, use the Windows
+*Installed apps* page.
+
+Or by hand, with the zip:
+
 1. Close OBS.
 2. Get `scene-playout-<version>-windows-x64.zip` from the Releases page.
 3. Extract it into `%ProgramData%\obs-studio\plugins` (paste the path in the
@@ -20,7 +27,7 @@ Requirements:
    `%ProgramData%\obs-studio\plugins\scene-playout\bin\64bit\scene-playout.dll`.
 4. Start OBS and turn on `Docks > Scene Playout`.
 
-To uninstall, close OBS and delete the `scene-playout` folder.
+To uninstall a zip install, close OBS and delete the `scene-playout` folder.
 
 ## Usage
 
@@ -113,7 +120,11 @@ cmake --build build --config RelWithDebInfo --target deploy
 ```
 ctest -C RelWithDebInfo --test-dir build
 cmake --build build --config RelWithDebInfo --target package_zip
+cmake --build build --config RelWithDebInfo --target package_installer
 ```
+
+`package_installer` also builds the zip, and needs
+[Inno Setup 6](https://jrsoftware.org/isinfo.php).
 
 The unit tests (no OBS needed) cover steps, timing, going back and changes of
 scene. With `-DSP_BUILD_UI_TEST=ON` a second plugin is built that tries the dock

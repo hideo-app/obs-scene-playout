@@ -196,3 +196,18 @@ add_custom_target(package_zip
     WORKING_DIRECTORY "${_pkg_root}"
     DEPENDS scene-playout
     VERBATIM)
+
+# Windows installer (Inno Setup 6), with the same files as the zip:
+#   cmake --build build --config RelWithDebInfo --target package_installer
+find_program(ISCC_EXE ISCC HINTS
+    "$ENV{LOCALAPPDATA}/Programs/Inno Setup 6"
+    "C:/Program Files (x86)/Inno Setup 6"
+    "C:/Program Files/Inno Setup 6")
+if(ISCC_EXE)
+    add_custom_target(package_installer
+        COMMAND "${ISCC_EXE}" /Q "/DAppVersion=${PROJECT_VERSION}" "/DPackageDir=${_pkg_dir}" "/DOutputDir=${CMAKE_BINARY_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/installer/installer.iss"
+        DEPENDS package_zip
+        VERBATIM)
+else()
+    message(STATUS "Inno Setup (ISCC) not found: 'package_installer' target disabled")
+endif()

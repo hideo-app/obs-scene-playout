@@ -68,12 +68,14 @@ jobs:
         run: ctest -C RelWithDebInfo --test-dir build --output-on-failure
 
       - name: Package
-        run: cmake --build build --config RelWithDebInfo --target package_zip
+        run: cmake --build build --config RelWithDebInfo --target package_installer  # and the zip
 
       - uses: actions/upload-artifact@v7
         with:
           name: scene-playout-windows-x64
-          path: build/scene-playout-*-windows-x64.zip
+          path: |
+            build/scene-playout-*-windows-x64.zip
+            build/scene-playout-*-windows-x64-installer.exe
           if-no-files-found: error
 
   # A v* tag creates a draft release: review it on GitHub, then publish it.
@@ -97,7 +99,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           zip="scene-playout-${GITHUB_REF_NAME#v}-windows-x64.zip"
-          test -f "$zip" || { echo "Tag $GITHUB_REF_NAME does not match the project version:"; ls; exit 1; }
+          exe="${zip%.zip}-installer.exe"
+          test -f "$zip" && test -f "$exe" || { echo "Tag $GITHUB_REF_NAME does not match the project version:"; ls; exit 1; }
           sha256sum "$zip" > "$zip.sha256"
-          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" --draft --verify-tag \
+          sha256sum "$exe" > "$exe.sha256"
+          gh release create "$GITHUB_REF_NAME" "$exe" "$exe.sha256" "$zip" "$zip.sha256" --draft --verify-tag \
             --title "Scene Playout ${GITHUB_REF_NAME#v}" --generate-notes
